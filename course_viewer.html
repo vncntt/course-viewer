@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cornell Course Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: #b31b1b;
+            margin-bottom: 20px;
+        }
+        
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .controls input, .controls select, .controls button {
+            padding: 10px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .controls input {
+            width: 300px;
+        }
+        
+        .controls button {
+            background: #b31b1b;
+            color: white;
+            cursor: pointer;
+            padding: 10px 20px;
+        }
+        
+        .controls button:hover {
+            background: #8b1515;
+        }
+        
+        .stats {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .subject-section {
+            background: white;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .subject-header {
+            padding: 15px 20px;
+            background: #f8f8f8;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background 0.2s;
+        }
+        
+        .subject-header:hover {
+            background: #e8e8e8;
+        }
+        
+        .subject-header.active {
+            background: #b31b1b;
+            color: white;
+        }
+        
+        .subject-title {
+            font-weight: bold;
+            font-size: 16px;
+        }
+        
+        .course-count {
+            background: rgba(0,0,0,0.1);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 14px;
+        }
+        
+        .courses-list {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        
+        .courses-list.expanded {
+            max-height: 600px;
+            overflow-y: auto;
+            transition: max-height 0.5s ease-in;
+        }
+        
+        .course-item {
+            padding: 15px 20px;
+            border-top: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+        }
+        
+        .course-item:hover {
+            background: #f9f9f9;
+        }
+        
+        .course-main {
+            flex: 1;
+        }
+        
+        .course-number {
+            font-weight: bold;
+            color: #b31b1b;
+            margin-bottom: 5px;
+        }
+        
+        .course-title {
+            font-size: 15px;
+            margin-bottom: 5px;
+        }
+        
+        .course-description {
+            font-size: 13px;
+            color: #666;
+            line-height: 1.4;
+        }
+        
+        .course-meta {
+            text-align: right;
+            min-width: 100px;
+        }
+        
+        .credits {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .view-toggle {
+            display: inline-flex;
+            margin-left: 10px;
+        }
+        
+        .view-toggle button {
+            padding: 8px 15px;
+            margin: 0;
+            border: 1px solid #ddd;
+            background: white;
+            color: #b31b1b;
+            cursor: pointer;
+        }
+        
+        .view-toggle button:first-child {
+            border-radius: 4px 0 0 4px;
+        }
+        
+        .view-toggle button:last-child {
+            border-radius: 0 4px 4px 0;
+            border-left: none;
+        }
+        
+        .view-toggle button.active {
+            background: #b31b1b;
+            color: white;
+        }
+        
+        .grid-view {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 15px;
+            padding: 20px;
+        }
+        
+        .course-card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Cornell Course Viewer</h1>
+        
+        <div class="controls">
+            <select id="rosterSelect">
+                <option value="FA25">Fall 2025</option>
+            </select>
+            <select id="subjectSelect" onchange="displayCourses()">
+                <option value="">All Subjects</option>
+            </select>
+            <input type="text" id="searchInput" placeholder="Search courses by title or description...">
+            <div class="view-toggle">
+                <button class="active" onclick="setView('list')">List View</button>
+                <button onclick="setView('compact')">Compact View</button>
+            </div>
+        </div>
+        
+        <div id="coursesContainer"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'https://classes.cornell.edu/api/2.0';
+        let allCourses = {};
+        let subjects = [];
+        let currentView = 'list';
+
+        async function loadSubjects() {
+            const roster = document.getElementById('rosterSelect').value;
+            const response = await fetch(`${API_BASE}/config/subjects.json?roster=${roster}`);
+            const data = await response.json();
+            subjects = data.data.subjects;
+            
+            const select = document.getElementById('subjectSelect');
+            select.innerHTML = '<option value="">All Subjects</option>';
+            subjects.forEach(subject => {
+                const option = document.createElement('option');
+                option.value = subject.value;
+                option.textContent = `${subject.value} - ${subject.descr}`;
+                select.appendChild(option);
+            });
+        }
+
+        async function loadCourses() {
+            const roster = document.getElementById('rosterSelect').value;
+            const selectedSubject = document.getElementById('subjectSelect').value;
+            const container = document.getElementById('coursesContainer');
+            const stats = document.getElementById('stats');
+            
+            container.innerHTML = '<div class="loading">Loading courses...</div>';
+            allCourses = {};
+            
+            const subjectsToLoad = selectedSubject ? 
+                subjects.filter(s => s.value === selectedSubject) : 
+                subjects;
+            
+            let totalCourses = 0;
+            
+            for (const subject of subjectsToLoad) {
+                try {
+                    const response = await fetch(`${API_BASE}/search/classes.json?roster=${roster}&subject=${subject.value}`);
+                    const data = await response.json();
+                    if (data.data && data.data.classes) {
+                        allCourses[subject.value] = data.data.classes;
+                        totalCourses += data.data.classes.length;
+                    }
+                    
+                    // Update progress
+                    stats.innerHTML = `Loading... ${Object.keys(allCourses).length}/${subjectsToLoad.length} subjects`;
+                    
+                    // Small delay to be nice to the API
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                } catch (error) {
+                    console.error(`Error loading ${subject.value}:`, error);
+                }
+            }
+            
+            displayCourses();
+        }
+
+        function displayCourses() {
+            const container = document.getElementById('coursesContainer');
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const selectedSubject = document.getElementById('subjectSelect').value;
+            container.innerHTML = '';
+            
+            Object.entries(allCourses).forEach(([subjectCode, courses]) => {
+                // Skip if a subject is selected and this isn't it
+                if (selectedSubject && subjectCode !== selectedSubject) {
+                    return;
+                }
+                // Filter courses based on search
+                let filteredCourses = courses;
+                if (searchTerm) {
+                    filteredCourses = courses.filter(course => {
+                        const title = (course.titleLong || '').toLowerCase();
+                        const description = (course.description || '').toLowerCase();
+                        const number = (course.catalogNbr || '').toLowerCase();
+                        return title.includes(searchTerm) || 
+                               description.includes(searchTerm) ||
+                               number.includes(searchTerm);
+                    });
+                }
+                
+                if (filteredCourses.length === 0) return;
+                
+                const section = document.createElement('div');
+                section.className = 'subject-section';
+                
+                const header = document.createElement('div');
+                header.className = 'subject-header';
+                const courseText = filteredCourses.length === 1 ? 'course' : 'courses';
+                
+                // Find the full subject name from the subjects array
+                const subjectInfo = subjects.find(s => s.value === subjectCode);
+                const fullName = subjectInfo ? subjectInfo.descrformal || subjectInfo.descr : '';
+                
+                header.innerHTML = `
+                    <span class="subject-title">${subjectCode}${fullName ? ' - ' + fullName : ''}</span>
+                    <span class="course-count">${filteredCourses.length} ${courseText}</span>
+                `;
+                
+                const coursesList = document.createElement('div');
+                coursesList.className = 'courses-list';
+                
+                filteredCourses.forEach(course => {
+                    const courseItem = document.createElement('div');
+                    courseItem.className = 'course-item';
+                    
+                    const credits = course.enrollGroups && course.enrollGroups[0] ? 
+                        course.enrollGroups[0].unitsMinimum : 'N/A';
+                    
+                    if (currentView === 'list') {
+                        courseItem.innerHTML = `
+                            <div class="course-main">
+                                <div class="course-number">${course.subject} ${course.catalogNbr}</div>
+                                <div class="course-title">${course.titleLong || ''}</div>
+                                <div class="course-description">${(course.description || '').substring(0, 200)}${course.description && course.description.length > 200 ? '...' : ''}</div>
+                            </div>
+                        `;
+                    } else {
+                        courseItem.innerHTML = `
+                            <div class="course-main">
+                                <span class="course-number">${course.subject} ${course.catalogNbr}</span>: 
+                                <span class="course-title">${course.titleLong || ''}</span>
+                            </div>
+                        `;
+                    }
+                    
+                    coursesList.appendChild(courseItem);
+                });
+                
+                header.onclick = () => {
+                    coursesList.classList.toggle('expanded');
+                    header.classList.toggle('active');
+                };
+                
+                section.appendChild(header);
+                section.appendChild(coursesList);
+                container.appendChild(section);
+            });
+        }
+
+        function setView(view) {
+            currentView = view;
+            document.querySelectorAll('.view-toggle button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            if (Object.keys(allCourses).length > 0) {
+                displayCourses();
+            }
+        }
+
+        async function loadFromJSON() {
+            try {
+                console.log('Attempting to load cornell_courses.json...');
+                const response = await fetch('cornell_courses.json');
+                console.log('Response status:', response.status);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                console.log('Data loaded:', data);
+                
+                allCourses = data.courses || {};
+                subjects = data.subjects || [];
+                
+                // Update subject dropdown
+                const select = document.getElementById('subjectSelect');
+                select.innerHTML = '<option value="">All Subjects</option>';
+                subjects.forEach(subject => {
+                    const option = document.createElement('option');
+                    option.value = subject.value;
+                    option.textContent = `${subject.value} - ${subject.descr}`;
+                    select.appendChild(option);
+                });
+                
+                displayCourses();
+            } catch (error) {
+                alert('Could not load cornell_courses.json. Error: ' + error.message);
+                console.error('Full error:', error);
+            }
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        allCourses = data.courses || {};
+                        subjects = data.subjects || [];
+                        
+                        // Update stats
+                        let totalCourses = 0;
+                        Object.values(allCourses).forEach(courses => {
+                            totalCourses += courses.length;
+                        });
+                        
+                        document.getElementById('stats').innerHTML = 
+                            `Loaded ${totalCourses} courses across ${Object.keys(allCourses).length} subjects from uploaded file`;
+                        
+                        displayCourses();
+                    } catch (error) {
+                        alert('Invalid JSON file');
+                        console.error(error);
+                    }
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        // Search on input
+        document.getElementById('searchInput').addEventListener('input', () => {
+            if (Object.keys(allCourses).length > 0) {
+                displayCourses();
+            }
+        });
+
+        // Load subjects on page load and then load from JSON automatically
+        loadSubjects().then(() => {
+            // Auto-load from JSON on page load
+            loadFromJSON();
+        });
+    </script>
+</body>
+</html>
