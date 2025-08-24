@@ -137,6 +137,13 @@
             font-weight: bold;
             color: #b31b1b;
             margin-bottom: 5px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .course-number:hover {
+            text-decoration: underline;
         }
         
         .course-title {
@@ -341,10 +348,12 @@
                     const credits = course.enrollGroups && course.enrollGroups[0] ? 
                         course.enrollGroups[0].unitsMinimum : 'N/A';
                     
+                    const courseUrl = `https://classes.cornell.edu/browse/roster/FA25/class/${course.subject}/${course.catalogNbr}`;
+                    
                     if (currentView === 'list') {
                         courseItem.innerHTML = `
                             <div class="course-main">
-                                <div class="course-number">${course.subject} ${course.catalogNbr}</div>
+                                <a href="${courseUrl}" target="_blank" class="course-number">${course.subject} ${course.catalogNbr}</a>
                                 <div class="course-title">${course.titleLong || ''}</div>
                                 <div class="course-description">${(course.description || '').substring(0, 200)}${course.description && course.description.length > 200 ? '...' : ''}</div>
                             </div>
@@ -352,7 +361,7 @@
                     } else {
                         courseItem.innerHTML = `
                             <div class="course-main">
-                                <span class="course-number">${course.subject} ${course.catalogNbr}</span>: 
+                                <a href="${courseUrl}" target="_blank" class="course-number">${course.subject} ${course.catalogNbr}</a>: 
                                 <span class="course-title">${course.titleLong || ''}</span>
                             </div>
                         `;
